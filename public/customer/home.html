@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trang chủ – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <h1 id="hello">Xin chào!</h1>
+  <p class="sub">Sẵn sàng để làm mới bản thân hôm nay?</p>
+  <div class="home-grid">
+    <section class="card" id="next"></section>
+    <section class="card">
+      <h3 class="card-title">Danh mục dịch vụ</h3>
+      <div class="cats" id="cats"></div>
+    </section>
+  </div>
+  <div class="section-head"><h2>Dịch vụ nổi bật</h2><a href="/customer/services.html">Xem tất cả →</a></div>
+  <div id="featured"></div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+const CAT_ICON = { 'Cắt tóc': 'scissors', 'Làm tóc': 'wind' };
+
+layout('customer').then(async me => {
+  $('#hello').textContent = `Xin chào, ${me.full_name}!`;
+  const [list, services] = await Promise.all([api('/appointments'), api('/services')]);
+  APPTS = list;
+
+  // Lịch sắp tới gần nhất (danh sách đã sắp theo thời gian gần nhất)
+  const a = list.find(x => ['confirmed', 'in_service'].includes(x.status) && hoursUntil(x.end_at) > 0);
+  $('#next').innerHTML = `<div class="card-title"><h3>${icon('calendar')} Lịch hẹn sắp tới</h3>${a ? badge(a.status) : ''}</div>` + (a ? `
+    <div class="next">
+      <img src="/img/stylist.png" alt="">
+      <div>
+        <h3>${esc(a.services)}</h3>
+        <p class="muted">${icon('user')} Chuyên viên ${esc(a.staff_name)}</p>
+        <div class="next-when">
+          <div><span class="dot green">${icon('calendar')}</span><small>Ngày</small><b>${weekday(a.start_at)}, ${dmy(a.start_at)}</b></div>
+          <div><span class="dot blue">${icon('clock')}</span><small>Giờ</small><b>${hm(a.start_at)} - ${hm(a.end_at)}</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="next-actions"><a class="btn sm" href="/customer/appointments.html">${icon('eye')} Xem chi tiết</a>${customerActions(a)}</div>`
+    : `<p class="muted" style="margin-bottom: 16px">Bạn chưa có lịch hẹn nào sắp tới.</p><a class="btn primary" href="/book.html">${icon('calendar')} Đặt lịch ngay</a>`);
+
+  $('#cats').innerHTML = [...new Set(services.map(s => s.category))].map(c =>
+    `<a class="cat" href="/customer/services.html?cat=${encodeURIComponent(c)}"><span class="dot">${icon(CAT_ICON[c] || 'scissors')}</span>${esc(c)}</a>`).join('');
+
+  const top = [...services].sort((x, y) => (y.rating || 0) - (x.rating || 0))[0];
+  if (top) $('#featured').innerHTML = `<article class="card featured">
+    <div class="pic"><img src="${esc(top.image || '/img/stylist.png')}" alt=""></div>
+    <div>
+      <p class="rating">${icon('star', 'fill')} ${top.rating ?? ''}</p>
+      <h2>${esc(top.name)}</h2>
+      <p class="muted">${esc(top.description)}</p>
+      <p><b class="price">${money(top.price)}</b> <small class="muted">${icon('clock')} ${top.duration_min} phút</small></p>
+      <a class="btn soft block" href="/book.html?service=${top.id}">Đặt ngay</a>
+    </div></article>`;
+});
+</script>
+</body>
+</html>

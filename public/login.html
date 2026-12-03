@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đăng nhập – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="auth-bg">
+<main class="auth-box" id="box"></main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+const role = ['customer', 'staff', 'manager'].includes(params.get('role')) ? params.get('role') : 'customer';
+const T = {
+  customer: { id: 'Số điện thoại hoặc Email', ph: 'Nhập số điện thoại hoặc email' },
+  staff: { id: 'Mã nhân viên / Email', ph: 'Nhập mã nhân viên hoặc email', sub: 'Truy cập hệ thống dành cho nhân viên' },
+  manager: { id: 'Email quản lý', ph: 'admin@hairbook.com', sub: 'Truy cập hệ thống dành cho quản lý' },
+}[role];
+
+const form = `<form id="f">
+  <label class="field">${T.id}<input name="identifier" placeholder="${T.ph}" required autocomplete="username"></label>
+  <label class="field">Mật khẩu<span class="pw"><input name="password" type="password" placeholder="Nhập mật khẩu" required autocomplete="current-password"><button type="button" data-eye aria-label="Hiện mật khẩu">${icon('eye')}</button></span></label>
+  ${role === 'customer' ? '' : '<label class="check"><input type="checkbox" name="remember"> Ghi nhớ thiết bị</label>'}
+  <button class="btn block ${role === 'customer' ? 'primary' : 'green'}">Đăng nhập ${icon('right')}</button>
+</form>`;
+
+$('#box').innerHTML = (role === 'customer' ? `
+  <div class="auth-split">
+    <div class="auth-art"><img src="/img/logo.png" alt=""><h2>HairBook</h2><p>Nâng tầm trải nghiệm của bạn</p></div>
+    <div class="auth-form">
+      <h1>Chào mừng bạn trở lại!</h1><p class="sub">Cùng chăm sóc sắc đẹp nhé</p>
+      ${form}
+      <p class="center">Bạn chưa có tài khoản? <a href="/register.html">Đăng ký ngay</a></p>
+    </div>
+  </div>` : `
+  <div class="auth-card">
+    <img class="logo-sm" src="/img/logo.png" alt="">
+    <h2>Hairbook</h2><p class="muted">${T.sub}</p>
+    ${form}
+    ${role === 'staff' ? '<p class="center"><small>Gặp sự cố kỹ thuật? <a href="tel:19008888">Liên hệ Quản lý</a></small></p>' : ''}
+  </div>`) + '<a class="back" href="/">← Chọn lại vai trò</a>';
+
+$('#f').onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const me = await api('/login', { ...f, role, remember: !!f.remember });
+  location.href = me.home;
+};
+</script>
+</body>
+</html>

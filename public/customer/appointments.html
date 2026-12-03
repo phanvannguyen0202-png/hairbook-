@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lịch hẹn của tôi – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <h1>Lịch hẹn của tôi</h1>
+  <p class="sub">Chỉ được đổi lịch trước giờ hẹn 12 tiếng. Hủy trước 12 tiếng được hoàn 100% tiền cọc, sau mốc này hoàn 50%.</p>
+  <div class="chips" id="tabs">
+    <button class="chip on" data-tab="up">Sắp tới</button>
+    <button class="chip" data-tab="past">Đã qua & đã hủy</button>
+  </div>
+  <div class="list" id="list"></div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+let tab = 'up';
+let q = '';
+window.onSearch = v => { q = v; render(); };
+window.refresh = async () => { APPTS = await api('/appointments'); render(); };
+
+function render() {
+  const rows = APPTS
+    .filter(a => (tab === 'up') === ['confirmed', 'in_service'].includes(a.status))
+    .filter(a => !q || `${a.code} ${a.services} ${a.staff_name}`.toLowerCase().includes(q));
+  $('#list').innerHTML = rows.map(a => `<article class="card appt">
+    <div class="date-box"><b>${a.start_at.slice(8, 10)}</b><small>Th${+a.start_at.slice(5, 7)}/${a.start_at.slice(0, 4)}</small></div>
+    <div class="appt-info">
+      <h3>${esc(a.services)}</h3>
+      <p class="muted">${weekday(a.start_at)}, ${dmy(a.start_at)} · ${hm(a.start_at)} – ${hm(a.end_at)} · Chuyên viên ${esc(a.staff_name)}</p>
+      <p class="muted small">Mã ${esc(a.code)} · Tổng ${money(a.total)} · Đã cọc ${money(a.deposit)} · Còn lại ${money(a.total - a.deposit)}${refundText(a)}</p>
+      ${a.note ? `<p class="small">Ghi chú: ${esc(a.note)}</p>` : ''}${cancelText(a)}
+    </div>
+    <div class="appt-side">${badge(a.status)}<div class="actions">${customerActions(a)}</div></div>
+  </article>`).join('') || `<p class="card muted">Không có lịch hẹn nào. <a href="/book.html">Đặt lịch ngay</a></p>`;
+}
+
+layout('customer').then(() => {
+  tabs($('#tabs'), t => { tab = t; render(); });
+  refresh();
+});
+</script>
+</body>
+</html>

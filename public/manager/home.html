@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý lịch hẹn – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <h1>Quản lý lịch hẹn</h1>
+  <p class="sub" id="today"></p>
+  <div class="stats" id="stats"></div>
+  <form class="card remind" id="remind">
+    <b data-icon="bell">Nhắc lịch tự động</b>
+    <label>Gửi trước giờ hẹn <input name="hours" type="number" min="1" max="24" required> tiếng</label>
+    <label class="grow">Nội dung nhắn thêm <input name="message" maxlength="255"></label>
+    <button class="btn primary sm">Lưu cài đặt</button>
+  </form>
+  <div class="chips" id="tabs">
+    <button class="chip on" data-tab="today">Hôm nay</button>
+    <button class="chip" data-tab="up">Sắp tới</button>
+    <button class="chip" data-tab="refund">Chờ hoàn cọc</button>
+    <button class="chip" data-tab="all">Tất cả</button>
+  </div>
+  <div class="card table-wrap">
+    <table class="table">
+      <thead><tr><th>Khách hàng</th><th>Dịch vụ</th><th>Thời gian</th><th>Nhân viên</th><th>Tiền</th><th>Trạng thái</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+let tab = 'today';
+let q = '';
+window.onSearch = v => { q = v; render(); };
+window.refresh = async () => { APPTS = await api('/appointments'); render(); };
+
+function render() {
+  const today = ymd();
+  const todays = APPTS.filter(a => a.start_at.startsWith(today) && a.status !== 'cancelled');
+  const done = todays.filter(a => a.status === 'completed');
+  const refunds = APPTS.filter(a => a.refund_status === 'pending');
+  // Doanh thu chỉ tính lịch "Đã hoàn thành"
+  $('#stats').innerHTML = [['Lịch hẹn hôm nay', todays.length], ['Đã hoàn thành hôm nay', done.length],
+    ['Doanh thu hôm nay', money(done.reduce((t, a) => t + a.total, 0))], ['Chờ hoàn cọc', `${refunds.length} · ${money(refunds.reduce((t, a) => t + a.refund_amount, 0))}`]]
+    .map(([label, v]) => `<div class="card stat"><span>${label}</span><b>${v}</b></div>`).join('');
+
+  const show = { today: a => a.start_at.startsWith(today), up: a => a.start_at.slice(0, 10) > today, refund: a => a.refund_status === 'pending', all: () => true }[tab];
+  const rows = APPTS.filter(show)
+    .filter(a => !q || `${a.customer_name} ${a.customer_phone} ${a.services} ${a.staff_name} ${a.code}`.toLowerCase().includes(q));
+  $('#rows').innerHTML = rows.map(a => `<tr>
+    <td><b>${esc(a.customer_name)}</b><small>${esc(a.customer_phone)} · ${esc(a.code)}</small></td>
+    <td>${esc(a.services)}${a.note ? `<small>Ghi chú: ${esc(a.note)}</small>` : ''}${cancelText(a)}</td>
+    <td><b>${hm(a.start_at)} – ${hm(a.end_at)}</b><small>${dmy(a.start_at)}</small></td>
+    <td>${esc(a.staff_name)}</td>
+    <td>${money(a.total)}<small>Cọc ${money(a.deposit)}${refundText(a)}</small></td>
+    <td>${badge(a.status)}</td>
+    <td><div class="actions">${serveActions(a)}${customerActions(a, true)}${a.refund_status === 'pending'
+      ? `<button class="btn green sm" data-refund="${a.id}">${icon('check')} Đã hoàn cọc ${money(a.refund_amount)}</button>` : ''}</div></td>
+  </tr>`).join('') || '<tr><td colspan="7" class="muted">Không có lịch hẹn.</td></tr>';
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-refund]');
+  if (!b || !confirm('Xác nhận đã chuyển tiền hoàn cọc cho khách hàng?')) return;
+  await api(`/appointments/${b.dataset.refund}/refund`, {});
+  toast('Đã cập nhật trạng thái hoàn cọc', true);
+  refresh();
+});
+
+layout('manager').then(async () => {
+  $('#today').textContent = `Hôm nay: ${weekday(ymd())}, ${dmy(ymd())}`;
+  tabs($('#tabs'), t => { tab = t; render(); });
+  refresh();
+  const rf = $('#remind');
+  const s = await api('/reminder');
+  rf.elements.hours.value = s.hours;
+  rf.elements.message.value = s.message;
+  rf.onsubmit = async e => {
+    e.preventDefault();
+    await api('/reminder', { hours: +rf.elements.hours.value, message: rf.elements.message.value }, 'PUT');
+    toast('Đã lưu cài đặt nhắc lịch tự động', true);
+  };
+});
+</script>
+</body>
+</html>

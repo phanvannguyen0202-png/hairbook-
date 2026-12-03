@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trung tâm thông báo – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <div class="page-head">
+    <div><h1>Trung tâm thông báo</h1><p class="sub">Quản lý cập nhật lịch hẹn và hoạt động</p></div>
+    <button class="btn" id="readAll" data-icon="check">Đánh dấu tất cả đã đọc</button>
+  </div>
+  <div class="chips" id="tabs"></div>
+  <div class="notif-grid" id="list"></div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+const TYPES = {
+  booking: ['Đặt lịch mới', 'blue', 'calendar'], reminder: ['Nhắc lịch', 'orange', 'bell'], change: ['Thay đổi lịch', 'purple', 'clock'],
+  cancel: ['Hủy lịch', 'red', 'x'], refund: ['Hoàn cọc', 'green', 'check'], shift: ['Ca làm', 'teal', 'briefcase'],
+};
+let all = [];
+let tab = 'all';
+let q = '';
+window.onSearch = v => { q = v; render(); };
+
+const ago = s => {
+  const min = Math.round((Date.now() - new Date(s.replace(' ', 'T'))) / 6e4);
+  if (min < 1) return 'Vừa xong';
+  if (min < 60) return `${min} phút trước`;
+  if (min < 1440) return `${Math.floor(min / 60)} giờ trước`;
+  return `${hm(s)} ${dmy(s)}`;
+};
+
+function render() {
+  const types = Object.keys(TYPES).filter(t => all.some(n => n.type === t));
+  $('#tabs').innerHTML = [['all', `Tất cả (${all.length})`], ['unread', `Chưa đọc (${all.filter(n => !n.is_read).length})`], ...types.map(t => [t, TYPES[t][0]])]
+    .map(([k, label]) => `<button class="chip ${k === tab ? 'on' : ''}" data-tab="${k}">${TYPES[k] ? `<i class="dot-s ${TYPES[k][1]}"></i>` : ''}${label}</button>`).join('');
+  const rows = all
+    .filter(n => tab === 'all' || (tab === 'unread' ? !n.is_read : n.type === tab))
+    .filter(n => !q || `${n.title} ${n.body}`.toLowerCase().includes(q));
+  $('#list').innerHTML = rows.map(n => `<article class="card notif ${TYPES[n.type][1]} ${n.is_read ? '' : 'unread'}">
+    <span class="notif-ic">${icon(TYPES[n.type][2])}</span>
+    <div><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p><small class="muted">${ago(n.created_at)}</small></div>
+  </article>`).join('') || '<p class="card muted">Chưa có thông báo nào.</p>';
+}
+
+layout().then(async () => {
+  all = await api('/notifications');
+  tabs($('#tabs'), t => { tab = t; render(); });
+  render();
+  $('#readAll').onclick = async () => {
+    await api('/notifications/read', {});
+    all.forEach(n => { n.is_read = 1; });
+    $('.bell b')?.remove();
+    render();
+  };
+});
+</script>
+</body>
+</html>

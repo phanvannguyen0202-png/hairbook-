@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lịch phục vụ – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <h1 id="hello">Lịch phục vụ</h1>
+  <p class="sub">Các lịch hẹn khách đã đặt với bạn, sắp xếp theo thời gian gần nhất.</p>
+  <div class="stats" id="stats"></div>
+  <div class="chips" id="tabs">
+    <button class="chip on" data-tab="today">Hôm nay</button>
+    <button class="chip" data-tab="up">Sắp tới</button>
+    <button class="chip" data-tab="all">Tất cả</button>
+  </div>
+  <div class="list" id="list"></div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+let tab = 'today';
+let q = '';
+window.onSearch = v => { q = v; render(); };
+window.refresh = async () => { APPTS = await api('/appointments'); render(); };
+
+function render() {
+  const today = ymd();
+  const todays = APPTS.filter(a => a.start_at.startsWith(today) && a.status !== 'cancelled');
+  const count = st => todays.filter(a => a.status === st).length;
+  $('#stats').innerHTML = [['Lịch hôm nay', todays.length, 'calendar'], ['Đã xác nhận', count('confirmed'), 'check'],
+    ['Đang phục vụ', count('in_service'), 'scissors'], ['Đã hoàn thành', count('completed'), 'star']]
+    .map(([label, n, ic]) => `<div class="card stat"><span>${label}</span>${icon(ic)}<b>${n}</b></div>`).join('');
+
+  const rows = APPTS
+    .filter(a => tab === 'all' || (tab === 'today' ? a.start_at.startsWith(today) : a.start_at.slice(0, 10) > today))
+    .filter(a => !q || `${a.customer_name} ${a.customer_phone} ${a.services} ${a.code}`.toLowerCase().includes(q));
+  $('#list').innerHTML = rows.map(a => `<article class="card appt">
+    <div class="date-box"><b>${hm(a.start_at)}</b><small>${dmy(a.start_at).slice(0, 5)}</small></div>
+    <div class="appt-info">
+      <h3>${esc(a.customer_name)} <small>${esc(a.customer_phone)}</small></h3>
+      <p class="muted">${esc(a.services)} · ${hm(a.start_at)} – ${hm(a.end_at)} · Mã ${esc(a.code)}</p>
+      ${a.note ? `<p class="small">Ghi chú của khách: ${esc(a.note)}</p>` : ''}${cancelText(a)}
+    </div>
+    <div class="appt-side">${badge(a.status)}<div class="actions">${serveActions(a)}</div></div>
+  </article>`).join('') || '<p class="card muted">Không có lịch hẹn.</p>';
+}
+
+layout('staff').then(me => {
+  $('#hello').textContent = `Chào ${me.full_name}!`;
+  tabs($('#tabs'), t => { tab = t; render(); });
+  refresh();
+});
+</script>
+</body>
+</html>

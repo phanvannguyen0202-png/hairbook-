@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đăng ký tài khoản – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="auth-bg">
+<main class="auth-box">
+  <div class="auth-split">
+    <div class="auth-art"><img src="/img/logo.png" alt=""><h2>HairBook</h2><p>Nâng tầm trải nghiệm của bạn</p></div>
+    <form class="auth-form" id="f">
+      <h1>Đăng ký tài khoản</h1>
+      <div class="grid2" style="margin-top: 18px">
+        <label class="field">Họ và tên<input name="full_name" required maxlength="100" placeholder="Nhập họ và tên" autocomplete="name"></label>
+        <label class="field">Giới tính
+          <select name="gender" required><option value="">Chọn giới tính</option><option>Nam</option><option>Nữ</option><option>Khác</option></select>
+        </label>
+        <label class="field">Số điện thoại<input name="phone" required pattern="0[0-9]{9}" title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 0" placeholder="Nhập số điện thoại" autocomplete="tel"></label>
+        <label class="field">Ngày sinh<input name="birthday" type="date"></label>
+      </div>
+      <label class="field">Email<input name="email" type="email" required placeholder="Nhập địa chỉ email" autocomplete="email"></label>
+      <label class="field">Mật khẩu<span class="pw"><input name="password" type="password" required minlength="6" placeholder="Tạo mật khẩu (ít nhất 6 ký tự)" autocomplete="new-password"><button type="button" data-eye data-icon="eye" aria-label="Hiện mật khẩu"></button></span></label>
+      <label class="field">Xác nhận mật khẩu<span class="pw"><input name="confirm" type="password" required placeholder="Nhập lại mật khẩu" autocomplete="new-password"><button type="button" data-eye data-icon="eye" aria-label="Hiện mật khẩu"></button></span></label>
+      <button class="btn primary block">Đăng ký →</button>
+      <p class="center">Đã có tài khoản? <a href="/login.html?role=customer">Đăng nhập ngay</a></p>
+    </form>
+  </div>
+  <a class="back" href="/">← Chọn lại vai trò</a>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+$('[name=birthday]').max = ymd();
+$('#f').onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  if (f.password !== f.confirm) return toast('Mật khẩu xác nhận không khớp');
+  location.href = (await api('/register', f)).home;
+};
+</script>
+</body>
+</html>

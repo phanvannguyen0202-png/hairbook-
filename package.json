@@ -1,0 +1,15 @@
+{
+  "name": "hairbook",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Website đặt lịch cắt tóc HairBook – Đồ án Nhập môn Công nghệ phần mềm, nhóm 12",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mysql2": "^3.26.1"
+  }
+}

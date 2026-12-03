@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tài khoản – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <h1>Tài khoản của tôi</h1>
+  <p class="sub">Cập nhật thông tin cá nhân và đổi mật khẩu.</p>
+  <form class="card narrow" id="f">
+    <div class="grid2">
+      <label class="field">Họ và tên<input name="full_name" required maxlength="100" autocomplete="name"></label>
+      <label class="field">Email<input name="email" disabled></label>
+      <label class="field">Số điện thoại<input name="phone" required pattern="0[0-9]{9}" title="Số điện thoại gồm 10 chữ số, bắt đầu bằng 0" autocomplete="tel"></label>
+      <label class="field">Giới tính
+        <select name="gender" required><option value="">Chọn giới tính</option><option>Nam</option><option>Nữ</option><option>Khác</option></select>
+      </label>
+      <label class="field">Ngày sinh<input name="birthday" type="date"></label>
+    </div>
+    <h3 style="margin: 10px 0 14px">Đổi mật khẩu <small class="muted">(bỏ trống nếu không đổi)</small></h3>
+    <div class="grid2">
+      <label class="field">Mật khẩu mới<input name="password" type="password" minlength="6" autocomplete="new-password"></label>
+      <label class="field">Xác nhận mật khẩu mới<input name="confirm" type="password" autocomplete="new-password"></label>
+    </div>
+    <button class="btn primary">Lưu thay đổi</button>
+  </form>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+layout().then(me => {
+  const f = $('#f');
+  for (const k of ['full_name', 'email', 'phone', 'gender', 'birthday']) f.elements[k].value = me[k] ?? '';
+  f.elements.birthday.max = ymd();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(f));
+    if (body.password !== body.confirm) return toast('Mật khẩu xác nhận không khớp');
+    await api('/me', body, 'PUT');
+    toast('Đã lưu thông tin tài khoản', true);
+    f.elements.password.value = f.elements.confirm.value = '';
+    $('.me b').textContent = body.full_name;
+  };
+});
+</script>
+</body>
+</html>

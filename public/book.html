@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đặt lịch dịch vụ – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<header class="book-top">
+  <button class="icon-btn" id="back" data-icon="left" aria-label="Quay lại"></button>
+  <h1 id="title">Đặt lịch dịch vụ</h1>
+  <a id="quit" href="/">Hủy bỏ</a>
+</header>
+<main class="book-main">
+  <div class="card steps" id="steps"></div>
+  <div id="view"></div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+// Ba chế độ: đặt mới; ?reschedule=ID đổi giờ/nhân viên (giữ dịch vụ, giữ cọc); ?change=ID đổi dịch vụ (hoàn 100% cọc cũ, cọc mới)
+const resId = +params.get('reschedule') || 0;
+const changeId = +params.get('change') || 0;
+const PAY_HINT = { vietqr: 'Quét mã QR tự động xác nhận', momo: 'Cổng liên kết ví MoMo', card: 'Cổng thanh toán OnePay' };
+const S = { screen: resId ? 'option' : 'services', ids: [], mode: '', staff: null, date: '', month: null, time: '', slots: [], pay: 'vietqr', note: '', agree: false };
+let me, services = [], staffList = [], old = null, done = null;
+
+const screens = () => [].concat(resId ? [] : 'services', 'option', S.mode === 'staff' ? 'staff' : [], 'time', 'confirm', resId ? [] : 'pay', 'done');
+const STEP = { services: 1, option: 2, staff: 2, time: 2, confirm: 3, pay: 4, done: 5 };
+const chosen = () => services.filter(s => S.ids.includes(s.id));
+const staffName = () => S.staff === null ? 'Chưa chọn' : S.staff === 0 ? 'Hệ thống sắp xếp' : staffList.find(s => s.id === S.staff)?.full_name;
+
+function totals() {
+  if (resId) return { names: [old.services], dur: old.duration, total: old.total, deposit: old.deposit };
+  const list = chosen();
+  const total = list.reduce((t, s) => t + s.price, 0);
+  return { names: list.map(s => s.name), dur: list.reduce((t, s) => t + s.duration_min, 0), total, deposit: depositOf(total) };
+}
+
+const canNext = () => ({ services: S.ids.length > 0, option: !!S.mode, staff: S.staff !== null, time: !!S.time, confirm: S.agree, pay: S.agree })[S.screen];
+
+const nav = (label = 'Tiếp tục') =>
+  `<div class="book-nav"><button class="btn" data-back>Quay lại</button><button class="btn primary" id="next" data-next>${label} ${icon(label === 'Tiếp tục' ? 'right' : 'check')}</button></div>`;
+
+function summary() {
+  const t = totals();
+  const items = resId ? [esc(old.services)] : chosen().map(s => `${esc(s.name)}<b>${money(s.price)}</b>`);
+  return `<aside class="card summary">
+    <div class="card-title"><h3>Tóm tắt lịch hẹn</h3>${icon('cart')}</div>
+    ${items.length ? `<ol>${items.map(x => `<li>${x}</li>`).join('')}</ol>` : '<p class="muted">Chưa chọn dịch vụ</p>'}
+    <dl>
+      <dt>Tổng thời gian</dt><dd>${t.dur} phút</dd>
+      ${S.mode ? `<dt>Chuyên viên</dt><dd class="green-t">${esc(staffName())}</dd>` : ''}
+      ${S.time ? `<dt>Thời gian đã chọn</dt><dd>${S.time}, ${dmy(S.date)}</dd>` : ''}
+    </dl>
+    <div class="total"><span>Tổng cộng</span><b>${money(t.total)}</b></div>
+  </aside>`;
+}
+
+function calendar() {
+  const y = S.month.getFullYear(), m = S.month.getMonth(), today = ymd();
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7; // tuần bắt đầu từ thứ Hai
+  let cells = '<span></span>'.repeat(lead);
+  for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+    const ds = ymd(new Date(y, m, d));
+    cells += `<button class="day ${ds === S.date ? 'on' : ''}" data-day="${ds}" ${ds < today ? 'disabled' : ''}>${d}</button>`;
+  }
+  return `<div class="cal-head"><h3>Tháng ${m + 1}, ${y}</h3><span>
+      <button class="icon-btn" data-month="-1" aria-label="Tháng trước" ${ymd(S.month) <= today.slice(0, 8) + '01' ? 'disabled' : ''}>‹</button>
+      <button class="icon-btn" data-month="1" aria-label="Tháng sau">›</button></span></div>
+    <div class="cal">${['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(d => `<i>${d}</i>`).join('')}${cells}</div>`;
+}
+
+const serviceBox = t => `<div class="box"><small class="label">Dịch vụ</small>${t.names.map(n => `<h3>${esc(n)}</h3>`).join('')}
+  <p class="muted">Thời gian thực hiện: ${t.dur} phút</p><hr>
+  <div class="who"><span class="avatar">${icon('user')}</span><div><small class="muted">Chuyên viên thực hiện</small><b>${esc(staffName())}</b></div></div></div>`;
+
+const VIEWS = {
+  services: () => `<div class="book-grid">
+    <div class="pick-list">${services.map(s => `
+      <button class="svc-opt ${S.ids.includes(s.id) ? 'on' : ''}" data-svc="${s.id}">
+        <img src="${esc(s.image || '/img/salon.png')}" alt="">
+        <span><b>${esc(s.name)}</b><small>${esc(s.description || '')}</small>
+          <em>${icon('clock')} ${s.duration_min} phút <span class="pill">${money(s.price)}</span></em></span>
+        <i class="tick">${icon('check')}</i>
+      </button>`).join('')}</div>
+    ${summary()}</div>${nav()}`,
+
+  option: () => `<div class="grid2">
+    <button class="card option ${S.mode === 'staff' ? 'on' : ''}" data-mode="staff"><h2>1. Chọn nhân viên</h2>
+      <p class="muted">Chọn chuyên viên bạn muốn theo đánh giá và kinh nghiệm, sau đó chọn giờ trống của người đó.</p><img src="/img/pick-staff.png" alt=""></button>
+    <button class="card option ${S.mode === 'time' ? 'on' : ''}" data-mode="time"><h2>2. Chọn thời gian</h2>
+      <p class="muted">Chọn ngày giờ bạn muốn, hệ thống sẽ sắp xếp chuyên viên còn trống lịch phù hợp nhất.</p><img src="/img/pick-time.png" alt=""></button>
+    </div>${nav()}`,
+
+  staff: () => `<div class="book-grid"><section class="card">
+    <h3>Chọn nhân viên</h3>
+    <p class="sub">Vui lòng chọn một chuyên viên để thực hiện dịch vụ cho bạn, hoặc để chúng tôi sắp xếp chuyên viên phù hợp nhất.</p>
+    <div class="staff-grid">
+      <button class="staff-opt random ${S.staff === 0 ? 'on' : ''}" data-staff="0"><span class="avatar big">${icon('shuffle')}</span>
+        <b>Chọn ngẫu nhiên</b><small>Hệ thống sẽ sắp xếp chuyên viên trống lịch</small></button>
+      ${staffList.map(s => `<button class="staff-opt ${S.staff === s.id ? 'on' : ''}" data-staff="${s.id}">
+        <span class="avatar big">${esc(initials(s.full_name))}</span>
+        <span><b>${esc(s.full_name)}</b><small>${esc(s.specialty || '')}</small><em>${icon('clock')} ${s.experience_years ?? 0} năm kinh nghiệm</em></span>
+        ${s.rating ? `<i class="rate">${icon('star', 'fill')} ${s.rating}</i>` : ''}</button>`).join('')}
+    </div></section>${summary()}</div>${nav()}`,
+
+  time: () => {
+    const slotBtns = list => list.map(s =>
+      `<button class="slot ${s.time === S.time ? 'on' : ''}" data-slot="${s.time}" ${s.free ? '' : 'disabled'}>${s.time}</button>`).join('');
+    const full = S.slots.length && !S.slots.some(s => s.free);
+    return `<div class="book-grid"><section class="card time-pick">
+      <div>${calendar()}</div>
+      <div>
+        <h3>${weekday(S.date)}, ${dmy(S.date)}</h3>
+        <h4>${icon('sun')} Buổi sáng</h4><div class="slots">${slotBtns(S.slots.filter(s => s.time < '12:00'))}</div>
+        <h4>${icon('moon')} Buổi chiều</h4><div class="slots">${slotBtns(S.slots.filter(s => s.time >= '12:00'))}</div>
+        ${full ? '<p class="notice">Ngày này không còn khung giờ trống (hoặc nhân viên chưa có ca làm), vui lòng chọn ngày khác.</p>' : ''}
+      </div></section>${summary()}</div>${nav()}`;
+  },
+
+  confirm: () => {
+    const t = totals();
+    return `<section class="card">
+      <h2 class="card-title">${icon('check')} ${resId ? `Xác nhận đổi lịch ${esc(old.code)}` : 'Xác nhận thông tin đặt lịch'}</h2>
+      <div class="grid2">${serviceBox(t)}
+        <div class="box"><small class="label">Thời gian hẹn</small>
+          <p class="when">${icon('calendar')} ${dmy(S.date)} ${icon('clock')} ${S.time}</p><hr>
+          <dl><dt>Tổng chi phí</dt><dd class="big">${money(t.total)}</dd>
+            <dt>Tiền cọc (40%)</dt><dd>${money(t.deposit)}${resId ? ' – đã thanh toán' : ''}</dd>
+            <dt>Còn lại thanh toán tại salon</dt><dd>${money(t.total - t.deposit)}</dd></dl></div>
+      </div>
+      ${resId ? '' : `<label class="field" style="margin-top: 18px">Yêu cầu đặc biệt / Ghi chú
+        <textarea id="note" rows="2" maxlength="255" placeholder="Ví dụ: muốn được tư vấn thêm kiểu tóc">${esc(S.note)}</textarea></label>`}
+      ${changeId ? `<p class="notice">${icon('info')} Lịch cũ ${esc(old.code)} sẽ được hủy và hoàn 100% tiền cọc (${money(old.deposit)}); bạn thanh toán tiền cọc mới cho lịch này.</p>` : ''}
+      <label class="agree"><input type="checkbox" id="agree" ${S.agree ? 'checked' : ''}>
+        <span>Tôi xác nhận các thông tin trên là chính xác và đồng ý với Điều khoản dịch vụ và Chính sách hủy lịch: hủy trước 12 tiếng hoàn 100% tiền cọc, sau đó hoàn 50%; chỉ được đổi lịch trước 12 tiếng.</span></label>
+    </section>${nav(resId ? 'Xác nhận đổi lịch' : 'Xác nhận đặt lịch')}`;
+  },
+
+  pay: () => {
+    const t = totals();
+    return `<section class="card">
+      <h2 class="card-title">Thanh toán đặt cọc</h2>
+      <div class="grid2">${serviceBox(t)}
+        <div class="box"><small class="label">Thời gian hẹn</small>
+          <p class="when">${icon('calendar')} ${dmy(S.date)} ${icon('clock')} ${S.time}</p><hr>
+          <dl><dt>Tổng chi phí dịch vụ</dt><dd>${money(t.total)}</dd>
+            <dt>Tiền cọc giữ chỗ (40%) <span class="badge purple">Bắt buộc</span></dt><dd class="big">${money(t.deposit)}</dd>
+            <dt>Còn lại thanh toán trực tiếp</dt><dd>${money(t.total - t.deposit)}</dd></dl></div>
+      </div>
+      <h4>Phương thức thanh toán</h4>
+      <div class="grid3">${Object.entries(PAY).map(([k, v]) => `<label class="pay-opt ${S.pay === k ? 'on' : ''}">
+        <input type="radio" name="pay" value="${k}" ${S.pay === k ? 'checked' : ''}><span><b>${v}</b><small>${PAY_HINT[k]}</small></span></label>`).join('')}</div>
+      ${S.pay === 'vietqr' ? `<div class="qr-box"><img src="/img/qr.png" alt="Mã QR chuyển khoản"><dl>
+          <dt>Ngân hàng</dt><dd>Techcombank</dd><dt>Số tài khoản</dt><dd>1903 8888 6666 01</dd>
+          <dt>Tên người thụ hưởng</dt><dd>HAIRBOOK</dd><dt>Số tiền</dt><dd>${money(t.deposit)}</dd>
+          <dt>Nội dung chuyển khoản</dt><dd><code>HB ${esc(me.phone)}</code></dd></dl></div>`
+        : `<p class="notice">${icon('info')} Bạn sẽ được chuyển sang cổng ${S.pay === 'momo' ? 'ví MoMo' : 'OnePay'} để thanh toán ${money(t.deposit)}.</p>`}
+      <p class="muted small" style="margin-top: 10px">Bản demo: bấm "Thanh toán" sẽ ghi nhận đã nhận cọc (chưa kết nối cổng thanh toán thật).</p>
+      <label class="agree"><input type="checkbox" id="agree" ${S.agree ? 'checked' : ''}>
+        <span>Tôi xác nhận các thông tin trên là chính xác và đồng ý với Điều khoản dịch vụ và Chính sách hủy lịch / hoàn cọc.</span></label>
+    </section>${nav('Thanh toán')}`;
+  },
+
+  done: () => {
+    const a = done;
+    return `<section class="card done">
+      <span class="ok">${icon('check')}</span>
+      <h1>${resId ? 'Đổi lịch thành công!' : 'Đặt cọc và đặt lịch thành công!'}</h1>
+      <p class="muted">Cảm ơn bạn! Lịch hẹn đã được xác nhận. Chi tiết mã hẹn và thông tin dịch vụ đã được gửi vào Trung tâm thông báo.</p>
+      <p class="muted small">Khách hàng: ${esc(a.customer_name)} – ${esc(a.customer_phone)} · Ngày đặt lịch: ${dmy(a.created_at)}</p>
+      <p class="code">MÃ LỊCH HẸN: <b>${esc(a.code)}</b></p>
+      <div class="grid2">
+        <div class="box"><small class="label">Dịch vụ</small><h3>${esc(a.services)}</h3><p class="muted">Thời gian thực hiện: ${a.duration} phút</p><hr>
+          <div class="who"><span class="avatar">${icon('user')}</span><div><small class="muted">Chuyên viên thực hiện</small><b>${esc(a.staff_name)}</b></div></div><hr>
+          <p class="muted small">${icon('pin')} HairBook – 123 Nguyễn Huệ, Bến Nghé, Quận 1, TP. Hồ Chí Minh</p></div>
+        <div class="box"><small class="label">Thời gian hẹn</small><p class="when">${icon('calendar')} ${dmy(a.start_at)} ${icon('clock')} ${hm(a.start_at)}</p><hr>
+          <dl><dt>Tổng chi phí dịch vụ</dt><dd>${money(a.total)}</dd>
+            <dt>Tiền cọc giữ chỗ (40%) <span class="badge green">Đã thanh toán</span></dt><dd class="green-t">${money(a.deposit)}</dd>
+            <dt>Phương thức thanh toán</dt><dd>${PAY[a.pay_method]}</dd>
+            <dt>Còn lại thanh toán tại salon</dt><dd class="big">${money(a.total - a.deposit)}</dd></dl></div>
+      </div>
+      <div class="notice">${icon('info')}<div><b>Lưu ý quan trọng cho khách hàng</b><br>
+        Vui lòng đến trước giờ hẹn 10 – 15 phút để được tư vấn và chuẩn bị chu đáo nhất.<br>
+        Chỉ được đổi lịch hoặc hủy lịch trước tối thiểu 12 tiếng để bảo lưu hoặc hoàn 100% tiền đặt cọc.<br>
+        Tổng đài hỗ trợ và chăm sóc khách hàng: 1900 8888 (08:00 – 21:00 hằng ngày).</div></div>
+      <div class="book-nav" style="justify-content: flex-end">
+        <a class="btn" href="${me.role === 'customer' ? '/customer/appointments.html' : me.home}">${me.role === 'customer' ? 'Lịch hẹn của tôi' : 'Danh sách lịch hẹn'}</a>
+        <a class="btn primary" href="${me.home}">Về trang chủ ${icon('right')}</a></div>
+    </section>`;
+  },
+};
+
+function render() {
+  const step = STEP[S.screen];
+  const labels = ['Chọn dịch vụ', 'Đặt lịch', 'Xác nhận', 'Thanh toán đặt cọc'].slice(0, resId ? 3 : 4);
+  $('#steps').innerHTML = labels.map((l, i) =>
+    `<div class="step ${i + 1 < step ? 'done' : i + 1 === step ? 'on' : ''}"><span>${i + 1 < step ? icon('check') : i + 1}</span>${l}</div>`).join('<i></i>');
+  $('#view').innerHTML = VIEWS[S.screen]();
+  if ($('#next')) $('#next').disabled = !canNext();
+  window.scrollTo(0, 0);
+}
+
+async function loadSlots() {
+  S.slots = await api(`/slots?date=${S.date}&duration=${totals().dur}${S.staff ? `&staff_id=${S.staff}` : ''}&exclude=${resId || changeId}`);
+  render();
+}
+
+function go(delta) {
+  if (S.screen === 'done') return (location.href = me.home);
+  const list = screens();
+  const i = list.indexOf(S.screen) + delta;
+  if (i < 0) return history.length > 1 ? history.back() : (location.href = me.home);
+  S.screen = list[i];
+  if (S.screen !== 'time') return render();
+  S.date ||= ymd();
+  S.month = new Date(+S.date.slice(0, 4), +S.date.slice(5, 7) - 1, 1);
+  loadSlots();
+}
+
+async function submit() {
+  $('#next').disabled = true;
+  try {
+    done = resId
+      ? await api(`/appointments/${resId}`, { staff_id: S.staff, date: S.date, time: S.time }, 'PUT')
+      : await api('/appointments', { service_ids: S.ids, staff_id: S.staff, date: S.date, time: S.time, pay_method: S.pay, note: S.note, replace_id: changeId || undefined });
+    S.screen = 'done';
+    render();
+  } catch (e) {
+    toast(e.message);
+    if (e.status === 409) { // khung giờ vừa bị người khác đặt: quay lại chọn giờ
+      S.time = '';
+      S.screen = 'time';
+      return loadSlots();
+    }
+    $('#next').disabled = false;
+  }
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-svc],[data-mode],[data-staff],[data-day],[data-month],[data-slot],[data-next],[data-back]');
+  if (!t || t.disabled) return;
+  const d = t.dataset;
+  if (d.svc) {
+    const id = +d.svc;
+    S.ids = S.ids.includes(id) ? S.ids.filter(x => x !== id) : [...S.ids, id];
+    S.time = '';
+  } else if (d.mode) {
+    S.mode = d.mode;
+    S.staff = d.mode === 'time' ? 0 : null;
+    S.time = '';
+  } else if (d.staff !== undefined) {
+    S.staff = +d.staff;
+    S.time = '';
+  } else if (d.day) {
+    S.date = d.day;
+    S.time = '';
+    return loadSlots();
+  } else if (d.month) {
+    S.month = new Date(S.month.getFullYear(), S.month.getMonth() + +d.month, 1);
+  } else if (d.slot) {
+    S.time = d.slot;
+  } else if (d.next !== undefined) {
+    return S.screen === 'pay' || (S.screen === 'confirm' && resId) ? submit() : go(1);
+  } else if (d.back !== undefined) {
+    return go(-1);
+  }
+  render();
+});
+
+document.addEventListener('input', e => {
+  if (e.target.id === 'note') S.note = e.target.value;
+  if (e.target.id === 'agree') {
+    S.agree = e.target.checked;
+    $('#next').disabled = !canNext();
+  }
+  if (e.target.name === 'pay') {
+    S.pay = e.target.value;
+    render();
+  }
+});
+
+$('#back').onclick = () => go(-1);
+
+(async () => {
+  me = await api('/me');
+  if (me.role !== 'customer' && !resId) return (location.href = me.home); // chỉ khách hàng đặt lịch mới
+  $('#quit').href = me.home;
+  [services, staffList] = await Promise.all([api('/services'), api('/staff')]);
+  if (resId || changeId) {
+    old = await api(`/appointments/${resId || changeId}`);
+    S.ids = old.service_ids.split(',').map(Number);
+    $('#title').textContent = resId ? `Đổi lịch hẹn ${old.code}` : `Đổi dịch vụ – lịch ${old.code}`;
+  } else if (params.get('service')) {
+    S.ids = [+params.get('service')];
+  }
+  render();
+})();
+</script>
+</body>
+</html>

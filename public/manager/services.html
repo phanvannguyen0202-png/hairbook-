@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý dịch vụ – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <h1>Quản lý dịch vụ</h1>
+  <p class="sub">Thêm, sửa, xóa và cập nhật thông tin dịch vụ: tên, giá, thời lượng, mô tả và hình ảnh.</p>
+  <div class="two-col wide-right">
+    <form class="card" id="f">
+      <h3 class="card-title" id="formTitle">Thêm dịch vụ</h3>
+      <input type="hidden" name="sid">
+      <label class="field">Tên dịch vụ<input name="name" required maxlength="100"></label>
+      <label class="field">Danh mục<input name="category" required maxlength="50" list="cats" placeholder="Cắt tóc, Làm tóc..."></label>
+      <div class="grid2">
+        <label class="field">Thời lượng (phút)<input name="duration_min" type="number" min="15" max="480" step="15" required></label>
+        <label class="field">Giá (đồng)<input name="price" type="number" min="0" step="1000" required></label>
+      </div>
+      <label class="field">Hình ảnh (đường dẫn)<input name="image" list="imgs" placeholder="/img/cut.png"></label>
+      <label class="field">Mô tả<textarea name="description" rows="3"></textarea></label>
+      <label class="check"><input type="checkbox" name="active" checked> Đang hoạt động (hiển thị cho khách)</label>
+      <div class="row" style="margin-top: 12px"><button class="btn primary">Lưu dịch vụ</button><button type="reset" class="btn">Làm mới</button></div>
+      <datalist id="cats"></datalist>
+      <datalist id="imgs">
+        <option value="/img/cut.png"><option value="/img/curl.png"><option value="/img/straight.png"><option value="/img/stylist.png"><option value="/img/salon.png">
+      </datalist>
+    </form>
+    <div class="card table-wrap">
+      <table class="table">
+        <thead><tr><th></th><th>Dịch vụ</th><th>Giá / Thời lượng</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+let list = [];
+let q = '';
+const form = $('#f');
+window.onSearch = v => { q = v; render(); };
+
+function render() {
+  $('#rows').innerHTML = list.filter(s => !q || `${s.name} ${s.category}`.toLowerCase().includes(q)).map(s => `<tr>
+    <td><img class="thumb" src="${esc(s.image || '/img/salon.png')}" alt=""></td>
+    <td><b>${esc(s.name)}</b><small>${esc(s.category)}</small></td>
+    <td>${money(s.price)}<small>${s.duration_min} phút</small></td>
+    <td>${s.active ? '<span class="badge green">Đang hoạt động</span>' : '<span class="badge gray">Đã ẩn</span>'}</td>
+    <td><div class="actions"><button class="btn sm" data-edit="${s.id}">${icon('edit')} Sửa</button>${s.active
+      ? `<button class="btn ghost-red sm" data-del="${s.id}">${icon('trash')} Xóa</button>` : ''}</div></td>
+  </tr>`).join('');
+}
+
+async function load() {
+  list = await api('/services?all=1');
+  $('#cats').innerHTML = [...new Set(list.map(s => s.category))].map(c => `<option value="${esc(c)}">`).join('');
+  render();
+}
+
+form.onreset = () => {
+  form.elements.sid.value = ''; // input ẩn không tự xóa khi reset form
+  $('#formTitle').textContent = 'Thêm dịch vụ';
+};
+form.onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(form));
+  const body = { ...f, duration_min: +f.duration_min, price: +f.price, active: !!f.active };
+  await (f.sid ? api(`/services/${f.sid}`, body, 'PUT') : api('/services', body));
+  toast('Đã lưu dịch vụ', true);
+  form.reset();
+  load();
+};
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-edit],[data-del]');
+  if (!b) return;
+  if (b.dataset.edit) {
+    const s = list.find(x => x.id === +b.dataset.edit);
+    for (const el of form.elements) {
+      if (!el.name) continue;
+      if (el.type === 'checkbox') el.checked = !!s[el.name];
+      else el.value = s[el.name] ?? '';
+    }
+    form.elements.sid.value = s.id;
+    $('#formTitle').textContent = `Sửa dịch vụ: ${s.name}`;
+    return form.scrollIntoView({ behavior: 'smooth' });
+  }
+  if (!confirm('Xóa dịch vụ này? Dịch vụ sẽ được ẩn với khách hàng, các lịch hẹn cũ vẫn được giữ nguyên.')) return;
+  await api(`/services/${b.dataset.del}`, null, 'DELETE');
+  toast('Đã xóa dịch vụ', true);
+  load();
+});
+
+layout('manager').then(load);
+</script>
+</body>
+</html>

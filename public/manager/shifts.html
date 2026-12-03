@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lịch nhân viên – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main" class="stack">
+  <div>
+    <h1>Lịch nhân viên</h1>
+    <p class="sub">Duyệt yêu cầu đăng ký ca và đối chiếu lịch làm việc của toàn bộ nhân viên.</p>
+  </div>
+  <section class="card">
+    <h3 class="card-title">Yêu cầu đăng ký ca chờ duyệt</h3>
+    <div id="pending"></div>
+  </section>
+  <section class="card">
+    <div class="card-title">
+      <h3 id="weekLabel"></h3>
+      <span class="row">
+        <button class="btn sm" data-week="-1">‹ Tuần trước</button>
+        <button class="btn sm" data-week="0">Tuần này</button>
+        <button class="btn sm" data-week="1">Tuần sau ›</button>
+      </span>
+    </div>
+    <div class="table-wrap"><table class="table week" id="week"></table></div>
+    <p class="legend"><span class="chip-s approved">Đã duyệt</span><span class="chip-s pending">Chờ duyệt</span><span class="chip-s off">Nghỉ</span>
+      <small class="muted" id="hours"></small></p>
+  </section>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+const atMidnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const mondayOf = d => plusDays(atMidnight(d), -((d.getDay() + 6) % 7));
+const DOW = d => ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'][new Date(d + 'T00:00').getDay()];
+let monday = mondayOf(new Date());
+let staff = [];
+
+const chip = s => `<span class="chip-s ${s.status}" title="${shiftLabel(s.shift)}">${s.shift === 'sang' ? 'Sáng' : 'Chiều'}${s.status === 'pending'
+  ? `<button data-approve="${s.id}" title="Duyệt" aria-label="Duyệt">✓</button><button data-reject="${s.id}" title="Từ chối" aria-label="Từ chối">✕</button>` : ''}</span>`;
+
+async function load() {
+  const days = [...Array(7)].map((_, i) => ymd(plusDays(monday, i)));
+  const [week, upcoming] = await Promise.all([api(`/shifts?from=${days[0]}&to=${days[6]}`), api('/shifts')]);
+  $('#weekLabel').textContent = `Tuần ${dmy(days[0])} – ${dmy(days[6])}`;
+  $('#week').innerHTML = `<thead><tr><th>Nhân viên</th>${days.map(d => `<th class="${d === ymd() ? 'today' : ''}">${DOW(d)}<b>${d.slice(8)}/${d.slice(5, 7)}</b></th>`).join('')}</tr></thead>
+    <tbody>${staff.map(s => `<tr><td><b>${esc(s.full_name)}</b><small>${esc(s.specialty || '')}</small></td>${days.map(d => {
+      const list = week.filter(x => x.staff_id === s.id && x.work_date === d && x.status !== 'rejected');
+      return `<td>${list.map(chip).join('') || '<span class="chip-s off">Nghỉ</span>'}</td>`;
+    }).join('')}</tr>`).join('')}</tbody>`;
+
+  const pending = upcoming.filter(x => x.status === 'pending');
+  $('#pending').innerHTML = pending.map(x => `<div class="shift-row">
+    <div><b>${esc(x.staff_name)}</b><small>${weekday(x.work_date)}, ${dmy(x.work_date)} · ${shiftLabel(x.shift)}${x.note ? ' · ' + esc(x.note) : ''}</small></div>
+    <span class="row"><button class="btn green sm" data-approve="${x.id}">Duyệt</button><button class="btn sm" data-reject="${x.id}">Từ chối</button></span>
+  </div>`).join('') || '<p class="muted">Không có yêu cầu nào đang chờ.</p>';
+}
+
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-approve],[data-reject],[data-week]');
+  if (!b) return;
+  if (b.dataset.week) {
+    monday = b.dataset.week === '0' ? mondayOf(new Date()) : plusDays(monday, 7 * b.dataset.week);
+    return load();
+  }
+  await api(`/shifts/${b.dataset.approve || b.dataset.reject}`, { status: b.dataset.approve ? 'approved' : 'rejected' });
+  toast(b.dataset.approve ? 'Đã duyệt ca, nhân viên đã được thông báo' : 'Đã từ chối ca, nhân viên đã được thông báo', true);
+  load();
+});
+
+layout('manager').then(async () => {
+  $('#hours').textContent = Object.keys(SHIFTS).map(shiftLabel).join(' · ');
+  staff = await api('/staff');
+  load();
+});
+</script>
+</body>
+</html>

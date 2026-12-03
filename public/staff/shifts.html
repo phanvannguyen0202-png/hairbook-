@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đăng ký ca – HairBook</title>
+<link rel="icon" href="/img/logo.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<main id="main">
+  <h1>Đăng ký ca làm việc</h1>
+  <p class="sub">Chọn ngày và ca bạn có thể làm; quản lý sẽ xét duyệt và sắp xếp ca.</p>
+  <div class="two-col">
+    <form class="card" id="f">
+      <h3 class="card-title" data-icon="calendar">Thông tin đăng ký</h3>
+      <label class="field">Chọn ngày<input type="date" name="date" required></label>
+      <div class="field">Ca làm việc<div id="shiftOpts"></div></div>
+      <label class="field">Ghi chú (không bắt buộc)<textarea name="note" rows="2" maxlength="255" placeholder="Ví dụ: có thể tăng ca, xin về sớm 30 phút..."></textarea></label>
+      <button class="btn primary">Gửi đăng ký</button>
+    </form>
+    <section class="card">
+      <h3 class="card-title">Trạng thái đăng ký (30 ngày tới)</h3>
+      <div class="scroll" id="list"></div>
+    </section>
+  </div>
+</main>
+<script src="/js/logic.js"></script>
+<script src="/js/app.js"></script>
+<script>
+async function load() {
+  const rows = await api('/shifts');
+  $('#list').innerHTML = rows.map(s => `<div class="shift-row">
+    <div><b>${weekday(s.work_date)}, ${dmy(s.work_date)}</b><small>${shiftLabel(s.shift)}${s.note ? ' · ' + esc(s.note) : ''}</small></div>
+    <span class="badge ${SHIFT_STATUS[s.status][1]}">${SHIFT_STATUS[s.status][0]}</span></div>`).join('') || '<p class="muted">Chưa có đăng ký nào.</p>';
+}
+
+layout('staff').then(() => {
+  const f = $('#f');
+  f.elements.date.min = ymd();
+  $('#shiftOpts').innerHTML = Object.keys(SHIFTS).map(k => `<label class="check"><input type="checkbox" name="shifts" value="${k}" checked> ${shiftLabel(k)}</label>`).join('');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    if (!fd.getAll('shifts').length) return toast('Vui lòng chọn ít nhất một ca');
+    await api('/shifts', { date: fd.get('date'), shifts: fd.getAll('shifts'), note: fd.get('note') });
+    toast('Đã gửi yêu cầu đăng ký ca đến quản lý', true);
+    f.reset();
+    load();
+  };
+  load();
+});
+</script>
+</body>
+</html>
