@@ -556,11 +556,17 @@ async function start() {
   await conn.query(fs.readFileSync(path.join(__dirname, 'db', 'schema.sql'), 'utf8'));
   await conn.end();
   await seed();
+  const port = process.env.PORT || 3000;
+  await new Promise((resolve, reject) => {
+    app.listen(port, error => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+  console.log(`HairBook đang chạy tại http://localhost:${port}`);
   const remind = () => sendReminders().catch(console.error);
   remind();
   setInterval(remind, 60 * 1000);
-  const port = process.env.PORT || 3000;
-  app.listen(port, () => console.log(`HairBook đang chạy tại http://localhost:${port}`));
 }
 
 start().catch(e => {
